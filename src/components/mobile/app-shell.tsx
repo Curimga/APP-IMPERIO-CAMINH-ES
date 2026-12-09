@@ -22,6 +22,7 @@ import {
   canManageGeneralExpenses,
   canSeeServices,
   isFinanceExecutive,
+  isPatio,
 } from "@/lib/mobile/perm";
 import { useTruckFlowAccess } from "@/lib/mobile/truck-flow";
 import { AppHeader } from "@/components/mobile/header";
@@ -296,6 +297,8 @@ function useFabActions() {
 
 /** Estrutura do app mobile: cabeçalho premium, conteúdo e navegação inferior. */
 export function AppShell({ children }: { children: ReactNode }) {
+  const { roles } = useAuth();
+  const patio = isPatio(roles);
   const actions = useFabActions();
   const qc = useQueryClient();
   return (
@@ -309,8 +312,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <AppHeader />
         <OfflineBanner />
         <main className="w-full min-w-0 space-y-3">{children}</main>
-        <MobileTabBar />
-        <FabSheet actions={actions} />
+        {!patio && <><MobileTabBar /><FabSheet actions={actions} /></>}
       </RefreshSurface>
     </div>
   );

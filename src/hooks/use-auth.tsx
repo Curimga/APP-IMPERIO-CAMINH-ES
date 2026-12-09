@@ -3,7 +3,7 @@ import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { queryClient } from "@/lib/query-client";
 
-export type AppRole = "admin" | "financeiro" | "secretaria";
+export type AppRole = "admin" | "financeiro" | "secretaria" | "patio";
 export type ProfileStatus = "pending" | "active" | "blocked";
 
 export interface AppProfile {

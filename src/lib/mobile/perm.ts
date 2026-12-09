@@ -8,6 +8,10 @@ import type { AppRole } from "@/hooks/use-auth";
  * controlamos apenas visibilidade/navegação.
  */
 
+export function isPatio(roles: AppRole[]) {
+  return roles.includes("patio");
+}
+
 export function isAdmin(roles: AppRole[]) {
   return roles.includes("admin");
 }
@@ -131,6 +135,7 @@ export function canRegisterExpense(roles: AppRole[], email?: string | null) {
 }
 
 export function roleLabel(roles: AppRole[]): string {
+  if (isPatio(roles)) return "Pátio";
   if (roles.includes("admin")) return "Executivo";
   if (roles.includes("financeiro")) return "Financeiro";
   if (roles.includes("secretaria")) return "Secretaria";
@@ -166,6 +171,7 @@ function matchesPathPrefix(path: string, prefix: string) {
 }
 
 export function isPathAllowedForRoles(path: string, roles: AppRole[]) {
+  if (isPatio(roles)) return path === "/estoque" || path === "/estoque/";
   if (!isSecretariaOnly(roles)) return true;
 
   // A Secretaria lança pagamentos/recebimentos, mas não abre a lista financeira.
@@ -182,6 +188,7 @@ export function isPathAllowedForRoles(path: string, roles: AppRole[]) {
 }
 
 export function defaultRouteForRoles(roles: AppRole[]) {
+  if (isPatio(roles)) return "/estoque" as const;
   if (isSecretariaOnly(roles)) return "/" as const;
   return "/" as const;
 }

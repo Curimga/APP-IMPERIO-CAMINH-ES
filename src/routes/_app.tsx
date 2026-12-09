@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useRealtimeSync } from "@/components/dashboard/use-realtime-sync";
 import { AppShell } from "@/components/mobile/app-shell";
 import { PushNotificationsProvider } from "@/hooks/use-push-notifications";
-import { defaultRouteForRoles, isPathAllowedForRoles } from "@/lib/mobile/perm";
+import { defaultRouteForRoles, isPatio, isPathAllowedForRoles } from "@/lib/mobile/perm";
 
 export const Route = createFileRoute("/_app")({
   beforeLoad: async () => {
@@ -72,6 +72,10 @@ function AppLayout() {
   }
 
   if (!isPathAllowedForRoles(location.pathname, roles)) return null;
+
+  if (isPatio(roles)) {
+    return <AppShell><Outlet /></AppShell>;
+  }
 
   return (
     <PushNotificationsProvider>

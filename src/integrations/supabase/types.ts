@@ -3240,6 +3240,18 @@ export type Database = {
       }
     }
     Functions: {
+      list_yard_stock: {
+        Args: { p_search: string };
+        Returns: { id: string; name: string; quantity: number; unit: string | null; internal_code: string | null; storage_location: string | null }[];
+      }
+      list_yard_trucks: {
+        Args: { p_search: string };
+        Returns: { id: string; plate: string | null; brand: string; model: string }[];
+      }
+      assign_yard_stock_to_truck: {
+        Args: { p_request_id: string; p_item_id: string; p_truck_id: string; p_quantity: number };
+        Returns: string;
+      }
       create_bank_transfer: {
         Args: {
           p_amount: number

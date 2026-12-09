@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { Search } from "lucide-react";
+import { LogOut, Search } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
-import { roleLabel } from "@/lib/mobile/perm";
+import { isPatio, roleLabel } from "@/lib/mobile/perm";
 import { NotificationsBell } from "@/components/notifications-bell";
 import { ConnectionPill } from "@/components/mobile/connection";
 import logo from "@/assets/logo.png";
@@ -38,7 +38,7 @@ function shortDate(d = new Date()): string {
  * Fundo escuro com identidade automotiva da Império.
  */
 export function AppHeader() {
-  const { profile, roles } = useAuth();
+  const { profile, roles, signOut } = useAuth();
   const name = profile?.full_name?.split(" ")[0] ?? "usuário";
   const initial = (profile?.full_name?.[0] ?? "U").toUpperCase();
 
@@ -65,6 +65,11 @@ export function AppHeader() {
         </div>
         <ConnectionPill className="hidden sm:flex" />
         <div className="flex items-center gap-1.5">
+          {isPatio(roles) ? (
+            <button type="button" onClick={() => void signOut()} aria-label="Sair" className="flex h-10 items-center gap-2 rounded-xl bg-sidebar-accent/60 px-3 text-sm font-bold">
+              <LogOut className="h-4 w-4" /> Sair
+            </button>
+          ) : <>
           <Link
             to="/busca"
             aria-label="Buscar"
@@ -80,6 +85,7 @@ export function AppHeader() {
           >
             {initial}
           </Link>
+          </>}
         </div>
       </div>
     </header>
