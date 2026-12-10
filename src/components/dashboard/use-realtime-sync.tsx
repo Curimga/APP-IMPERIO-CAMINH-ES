@@ -55,7 +55,7 @@ type GeneratePayableAlertsRpc = (
  * O callback não usa o conteúdo do evento: apenas invalida consultas; toda leitura
  * posterior continua autenticada e protegida pelas políticas RLS do banco.
  */
-export function useRealtimeSync(extraKeys: string[] = []) {
+export function useRealtimeSync(extraKeys: string[] = [], enabled = true) {
   const qc = useQueryClient();
   const { roles, user } = useAuth();
   const rolesRef = useRef(roles);
@@ -71,6 +71,7 @@ export function useRealtimeSync(extraKeys: string[] = []) {
   const signature = `${tables.join("|")}|${extraKeys.join("|")}`;
 
   useEffect(() => {
+    if (!enabled) return;
     let disposed = false;
     let channel: RealtimeChannel | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -177,5 +178,5 @@ export function useRealtimeSync(extraKeys: string[] = []) {
       document.removeEventListener("visibilitychange", reconcile);
       teardownChannel();
     };
-  }, [qc, signature]);
+  }, [enabled, qc, signature]);
 }

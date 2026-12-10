@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   canAccessBanking,
+  defaultRouteForRoles,
   canAccessTruckFlow,
   canApproveExpenses,
   canEditTruckFlow,
@@ -86,5 +87,16 @@ describe("permissões individuais carregadas do banco", () => {
     expect(isPathAllowedForRoles("/secretaria/lancamento-do-dia", ["secretaria"])).toBe(true);
     expect(isPathAllowedForRoles("/secretaria/aprovacao-executivo", ["secretaria"])).toBe(false);
     expect(isPathAllowedForRoles("/fluxo-caminhao", ["secretaria"])).toBe(true);
+  });
+});
+
+describe("rotas do Pátio", () => {
+  it.each([{ roles: ["patio"] }, { roles: ["patio", "admin"] }] as { roles: AppRole[] }[])("restringe $roles ao Estoque", ({ roles }) => {
+    expect(defaultRouteForRoles(roles)).toBe("/estoque");
+    expect(isPathAllowedForRoles("/estoque", roles)).toBe(true);
+    expect(isPathAllowedForRoles("/estoque/", roles)).toBe(true);
+    for (const path of ["/", "/estoque/novo", "/garagem", "/financeiro", "/clientes", "/agenda", "/perfil", "/notificacoes"]) {
+      expect(isPathAllowedForRoles(path, roles)).toBe(false);
+    }
   });
 });

@@ -79,6 +79,7 @@ function AssignSheet({ item, close, done }: { item: StockItem; close: () => void
   const [draft, setDraft] = useState<{ id: string; quantity: number; destination: Destination } | null>(null);
   const [errorText, setErrorText] = useState("");
   const [saving, setSaving] = useState(false);
+  const [retryOnly, setRetryOnly] = useState(false);
   const destinations = useQuery({
     ...lookup,
     queryKey: ["yard-trucks", user?.id, truckSearch],
@@ -95,15 +96,28 @@ function AssignSheet({ item, close, done }: { item: StockItem; close: () => void
     inFlight.current = true;
     setSaving(true);
     setErrorText("");
+    setRetryOnly(false);
     try {
       const { data, error } = await supabase.rpc("assign_yard_stock_to_truck", {
         p_request_id: draft.id, p_item_id: item.id,
         p_truck_id: draft.destination.id, p_quantity: draft.quantity,
       });
+      if (error?.code === "22023") {
+        void qc.invalidateQueries({ queryKey: ["yard-stock"] });
+        setDraft(null);
+        setErrorText("Saída recusada. Confira o saldo disponível, o caminhão e a quantidade.");
+        return;
+      }
+      if (error?.code === "42501") {
+        setDraft(null);
+        setErrorText("Seu acesso ao Estoque do Pátio não está autorizado.");
+        return;
+      }
       if (error || !data) throw error ?? new Error();
       void qc.invalidateQueries({ queryKey: ["yard-stock"] });
       done();
     } catch {
+      setRetryOnly(true);
       setErrorText("Não foi possível confirmar. Confira a conexão e tente novamente com esta mesma movimentação.");
     } finally {
       inFlight.current = false;
@@ -112,7 +126,7 @@ function AssignSheet({ item, close, done }: { item: StockItem; close: () => void
   }
 
   return (
-    <Sheet open onOpenChange={(open) => { if (!open && !inFlight.current) close(); }}>
+    <Sheet open onOpenChange={(open) => { if (!open && !inFlight.current && !retryOnly) close(); }}>
       <SheetContent side="bottom" className="mx-auto max-h-[85dvh] max-w-2xl overflow-y-auto rounded-t-2xl pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <SheetHeader className="mb-4 text-left">
           <SheetTitle>Destinar ao caminhão</SheetTitle>
@@ -125,7 +139,7 @@ function AssignSheet({ item, close, done }: { item: StockItem; close: () => void
               Destino: {draft.destination.plate ?? "Sem placa"} · {draft.destination.brand} {draft.destination.model}
             </p>
             <button type="button" className={action} disabled={saving} onClick={() => void save()}>{saving ? "Registrando…" : "Confirmar saída"}</button>
-            <button type="button" className="min-h-12 w-full rounded-xl border" disabled={saving || Boolean(errorText)} onClick={() => setDraft(null)}>Voltar</button>
+            <button type="button" className="min-h-12 w-full rounded-xl border" disabled={saving || retryOnly} onClick={() => setDraft(null)}>Voltar</button>
           </div>
         ) : (
           <div className="space-y-3">

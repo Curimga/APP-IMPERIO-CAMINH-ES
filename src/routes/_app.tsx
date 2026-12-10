@@ -24,7 +24,7 @@ function AppLayout() {
 
   // Sincronização em tempo real — o mesmo hub do CRM, com invalidação seletiva
   // por tabela (as chaves mobile estão registradas no TABLE_KEYS do próprio hub).
-  useRealtimeSync();
+  useRealtimeSync([], !loading && Boolean(session) && profile?.status === "active" && roles.length > 0);
 
   useEffect(() => {
     if (loading) return;
@@ -58,7 +58,7 @@ function AppLayout() {
     return () => navigator.serviceWorker.removeEventListener("message", handler);
   }, [nav]);
 
-  if (loading || !profile || profile.status !== "active") {
+  if (loading || !session || !profile || profile.status !== "active" || roles.length === 0) {
     return (
       <div className="min-h-dvh grid place-items-center bg-[#0B0B0B]">
         <div className="flex flex-col items-center gap-3">
