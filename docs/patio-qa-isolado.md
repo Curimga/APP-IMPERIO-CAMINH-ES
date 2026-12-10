@@ -16,3 +16,9 @@ O cenário mínimo não replica toda a produção. Ainda é preciso validar o is
 ## Teste adicional
 
 Na mesma base isolada, foram simulados um Pátio bloqueado e um usuário ativo com Pátio e Admin ao mesmo tempo. As três funções (listar estoque, buscar caminhões e destinar item) recusaram as chamadas de ambos: 6 de 6 negações esperadas. A transação foi revertida. Este teste valida a autorização das funções dedicadas, não a leitura dos demais módulos em produção.
+
+## Estrutura e papel dedicado
+
+A branch de QA agora contém o formato das 85 tabelas públicas, reconstruído a partir do catálogo, sem registros de produção. O levantamento também identificou 13 views, 246 policies e 34 funções públicas com EXECUTE herdado de PUBLIC no projeto oficial. Views, policies e funções não foram integralmente reproduzidas na branch; não tratar esta estrutura como réplica completa.
+
+O papel postgres experimental `patio_qa` não possui SELECT/INSERT/UPDATE/DELETE em nível de tabela nas 85 tabelas públicas, não pode consultar custo nem estornar saída e tem EXECUTE na função de destinação. A leitura de perfil e cargo foi projetada com privilégios de coluna e regras por usuário. A execução autenticada ponta a ponta com esse papel não foi validada: a conexão SQL rejeitou SET LOCAL ROLE patio_qa e o Auth Hook não está conectado ao gateway na branch. O modelo ainda precisa validar funções herdadas de PUBLIC, Storage, Realtime, Auth e as Edge Functions antes de qualquer implantação ou ativação. Produção intacta nesta rodada.
