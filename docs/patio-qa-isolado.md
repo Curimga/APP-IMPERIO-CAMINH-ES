@@ -22,3 +22,9 @@ Na mesma base isolada, foram simulados um Pátio bloqueado e um usuário ativo c
 A branch de QA agora contém o formato das 85 tabelas públicas, reconstruído a partir do catálogo, sem registros de produção. O levantamento também identificou 13 views, 246 policies e 34 funções públicas com EXECUTE herdado de PUBLIC no projeto oficial. Views, policies e funções não foram integralmente reproduzidas na branch; não tratar esta estrutura como réplica completa.
 
 O papel postgres experimental `patio_qa` não possui SELECT/INSERT/UPDATE/DELETE em nível de tabela nas 85 tabelas públicas, não pode consultar custo nem estornar saída e tem EXECUTE na função de destinação. A leitura de perfil e cargo foi projetada com privilégios de coluna e regras por usuário. A execução autenticada ponta a ponta com esse papel não foi validada: a conexão SQL rejeitou SET LOCAL ROLE patio_qa e o Auth Hook não está conectado ao gateway na branch. O modelo ainda precisa validar funções herdadas de PUBLIC, Storage, Realtime, Auth e as Edge Functions antes de qualquer implantação ou ativação. Produção intacta nesta rodada.
+
+## Execução com o papel Pátio
+
+Com a opção SET concedida ao executor só na branch de teste, o teste executou sob `patio_qa`. Leitura de preços, clientes e custos do caminhão, escrita direta de saldo e estorno foram negados. A leitura do próprio perfil e cargo, busca do destino, retirada e reenvio sem baixa duplicada passaram. Em teste separado, a função de Auth Hook atribuiu o papel restrito ao Pátio e manteve a Secretaria como authenticated. O gateway da branch recebeu permissão para assumir o papel, sem herdar privilégios.
+
+Isso não habilita o Auth Hook no serviço de autenticação e não demonstra login HTTP, entrega do Realtime nas telas ou regressão completa do CRM. Nenhuma alteração em produção nesta rodada.
