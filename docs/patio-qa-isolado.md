@@ -12,3 +12,7 @@ Preview Vercel do código de separação de sessões: commit `83767b0`, estado R
 ## Antes de ativar
 
 O cenário mínimo não replica toda a produção. Ainda é preciso validar o isolamento completo e a regressão do APP e CRM com as políticas reais, incluindo API, views, funções, Storage e Realtime, além do teste autenticado nas duas interfaces. A proposta de mudança global foi rejeitada pela revisão automática; não aplicar por outro caminho. Nenhuma conta real foi criada ou alterada nesta rodada. Nenhuma alteração foi feita no Supabase de produção.
+
+## Teste adicional
+
+Na mesma base isolada, foram simulados um Pátio bloqueado e um usuário ativo com Pátio e Admin ao mesmo tempo. As três funções (listar estoque, buscar caminhões e destinar item) recusaram as chamadas de ambos: 6 de 6 negações esperadas. A transação foi revertida. Este teste valida a autorização das funções dedicadas, não a leitura dos demais módulos em produção.
