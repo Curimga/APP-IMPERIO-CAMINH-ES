@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useRealtimeSync } from "@/components/dashboard/use-realtime-sync";
 import { AppShell } from "@/components/mobile/app-shell";
 import { PushNotificationsProvider } from "@/hooks/use-push-notifications";
-import { defaultRouteForRoles, isPathAllowedForRoles } from "@/lib/mobile/perm";
+import { defaultRouteForRoles, isPatio, isPathAllowedForRoles } from "@/lib/mobile/perm";
 
 export const Route = createFileRoute("/_app")({
   beforeLoad: async () => {
@@ -24,7 +24,8 @@ function AppLayout() {
 
   // Sincronização em tempo real — o mesmo hub do CRM, com invalidação seletiva
   // por tabela (as chaves mobile estão registradas no TABLE_KEYS do próprio hub).
-  useRealtimeSync();
+  const accountReady = !loading && profile?.id === session?.user.id && profile?.status === "active" && roles.length > 0;
+  useRealtimeSync([], accountReady);
 
   useEffect(() => {
     if (loading) return;
@@ -58,7 +59,7 @@ function AppLayout() {
     return () => navigator.serviceWorker.removeEventListener("message", handler);
   }, [nav]);
 
-  if (loading || !profile || profile.status !== "active") {
+  if (!accountReady) {
     return (
       <div className="min-h-dvh grid place-items-center bg-[#0B0B0B]">
         <div className="flex flex-col items-center gap-3">
@@ -73,8 +74,12 @@ function AppLayout() {
 
   if (!isPathAllowedForRoles(location.pathname, roles)) return null;
 
+  if (isPatio(roles)) {
+    return <AppShell key={session?.user.id}><Outlet /></AppShell>;
+  }
+
   return (
-    <PushNotificationsProvider>
+    <PushNotificationsProvider key={session?.user.id}>
       <AppShell>
         <Outlet />
       </AppShell>

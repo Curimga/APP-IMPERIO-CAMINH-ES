@@ -11,7 +11,8 @@ import { brl } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
-import { isAdmin, isFinanceExecutive } from "@/lib/mobile/perm";
+import { PatioStock } from "@/components/mobile/patio-stock";
+import { isAdmin, isFinanceExecutive, isPatio } from "@/lib/mobile/perm";
 
 export const Route = createFileRoute("/_app/estoque")({
   component: EstoqueRoute,
@@ -19,6 +20,8 @@ export const Route = createFileRoute("/_app/estoque")({
 
 function EstoqueRoute() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { roles } = useAuth();
+  if (isPatio(roles)) return <PatioStock />;
   return pathname === "/estoque/novo" ? <Outlet /> : <Estoque />;
 }
 

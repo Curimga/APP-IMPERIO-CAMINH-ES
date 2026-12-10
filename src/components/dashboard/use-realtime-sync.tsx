@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { PostgrestError, RealtimeChannel } from "@supabase/supabase-js";
 import { useAuth, type AppRole } from "@/hooks/use-auth";
-import { canAccessBanking, isFinanceExecutive } from "@/lib/mobile/perm";
+import { canAccessBanking, isFinanceExecutive, isPatio } from "@/lib/mobile/perm";
 import { ALL_REALTIME_TABLES } from "@/lib/mobile/realtime-map";
 
 export const FINANCIAL_TABLES: readonly string[] = [
@@ -31,6 +31,7 @@ const BANKING_TABLES = ["bank_accounts", "bank_transactions", "financial_categor
 
 /** Tabelas que cada perfil pode observar; a leitura continua sob RLS no Supabase. */
 export function realtimeTablesForRoles(roles: AppRole[], email?: string | null, userId?: string | null): string[] {
+  if (isPatio(roles)) return ["yard_stock_changes"];
   const canAccessFinance = isFinanceExecutive(roles, email);
   const canAccessBankTables = canAccessBanking(roles, email, userId);
   return ALL_REALTIME_TABLES.filter(
@@ -54,7 +55,7 @@ type GeneratePayableAlertsRpc = (
  * O callback não usa o conteúdo do evento: apenas invalida consultas; toda leitura
  * posterior continua autenticada e protegida pelas políticas RLS do banco.
  */
-export function useRealtimeSync(extraKeys: string[] = []) {
+export function useRealtimeSync(extraKeys: string[] = [], enabled = true) {
   const qc = useQueryClient();
   const { roles, user } = useAuth();
   const rolesRef = useRef(roles);
@@ -67,9 +68,11 @@ export function useRealtimeSync(extraKeys: string[] = []) {
   const tables = realtimeTablesForRoles(roles, user?.email, user?.id);
   const tablesRef = useRef(tables);
   tablesRef.current = tables;
+  const identity = user?.id;
   const signature = `${tables.join("|")}|${extraKeys.join("|")}`;
 
   useEffect(() => {
+    if (!enabled) return;
     let disposed = false;
     let channel: RealtimeChannel | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -144,8 +147,8 @@ export function useRealtimeSync(extraKeys: string[] = []) {
     const reconcile = () => {
       if (!disposed && navigator.onLine && document.visibilityState === "visible") invalidateAll();
     };
-    const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_OUT") teardownChannel();
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT" || session?.user.id !== identity) { teardownChannel(); return; }
       if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") setupChannel();
     });
 
@@ -154,7 +157,7 @@ export function useRealtimeSync(extraKeys: string[] = []) {
 
     // Vencimentos seguem o gerador existente do CRM, somente para Executivo.
     const runAlerts = async () => {
-      if (!isFinanceExecutive(rolesRef.current, emailRef.current)) return;
+      if (isPatio(rolesRef.current) || !isFinanceExecutive(rolesRef.current, emailRef.current)) return;
       try {
         const generatePayableAlerts = supabase.rpc as unknown as GeneratePayableAlertsRpc;
         await generatePayableAlerts("fn_generate_payable_alerts");
@@ -176,5 +179,5 @@ export function useRealtimeSync(extraKeys: string[] = []) {
       document.removeEventListener("visibilitychange", reconcile);
       teardownChannel();
     };
-  }, [qc, signature]);
+  }, [enabled, identity, qc, signature]);
 }
