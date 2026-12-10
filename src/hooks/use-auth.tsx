@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { createAccountHandoff } from "./account-handoff";
 import { queryClient } from "@/lib/query-client";
 
 export type AppRole = "admin" | "financeiro" | "secretaria" | "patio";
@@ -45,13 +46,13 @@ function isAppStorageKey(key: string) {
   );
 }
 
-function clearAppStorage(storage: Storage | undefined) {
+function clearAppStorage(storage: Storage | undefined, includeAuth = true) {
   if (!storage) return;
   for (let i = storage.length - 1; i >= 0; i -= 1) {
     const key = storage.key(i);
     // O opt-in de push pertence ao aparelho e precisa sobreviver ao logout.
     // A subscription é desvinculada da conta e recriada no próximo login.
-    if (key && isAppStorageKey(key) && key !== "imperio:push-opt-in") {
+    if (key && isAppStorageKey(key) && key !== "imperio:push-opt-in" && (includeAuth || key.startsWith(APP_STORAGE_PREFIX))) {
       storage.removeItem(key);
     }
   }
@@ -90,10 +91,11 @@ async function clearAuthenticatedAppState() {
 }
 
 async function loadProfile(userId: string): Promise<{ profile: AppProfile | null; roles: AppRole[] }> {
-  const [{ data: profile }, { data: rolesData }] = await Promise.all([
+  const [{ data: profile, error: profileError }, { data: rolesData, error: rolesError }] = await Promise.all([
     supabase.from("profiles").select("id, full_name, phone, avatar_url, status").eq("id", userId).maybeSingle(),
     supabase.from("user_roles").select("role").eq("user_id", userId),
   ]);
+  if (profileError || rolesError || profile?.id !== userId) throw new Error("Acesso indisponível.");
   return {
     profile: (profile as AppProfile | null) ?? null,
     roles: ((rolesData ?? []) as { role: AppRole }[]).map((r) => r.role),
@@ -105,50 +107,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<AppProfile | null>(null);
   const [roles, setRoles] = useState<AppRole[]>([]);
   const [loading, setLoading] = useState(true);
-  const authVersionRef = useRef(0);
-
-  const hydrate = async (s: Session | null) => {
-    const authVersion = (authVersionRef.current += 1);
-    setSession(s);
-    if (!s?.user) {
-      setProfile(null);
-      setRoles([]);
-      setLoading(false);
-      return;
-    }
-    try {
-      const { profile: p, roles: r } = await loadProfile(s.user.id);
-      if (authVersionRef.current !== authVersion) return;
-      setProfile(p);
-      setRoles(r);
-    } finally {
-      if (authVersionRef.current === authVersion) setLoading(false);
-    }
-  };
+  const signingOut = useRef(false);
+  const handoff = useMemo(() => {
+    let diskCleanup = Promise.resolve();
+    return createAccountHandoff<Session, Awaited<ReturnType<typeof loadProfile>>>({
+    reset: (previousUserId) => {
+      void queryClient.cancelQueries();
+      queryClient.clear();
+      for (const channel of supabase.getChannels()) void supabase.removeChannel(channel);
+      if (previousUserId && typeof window !== "undefined") {
+        clearAppStorage(window.localStorage, false);
+        clearAppStorage(window.sessionStorage, false);
+        diskCleanup = diskCleanup.then(clearAppIndexedDB).catch(() => undefined);
+      }
+    },
+    load: async (id) => {
+      // Não iniciar consultas do novo perfil até limpar dados persistidos do anterior.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      await diskCleanup;
+      return loadProfile(id);
+    },
+    publish: (next, access, pending) => {
+      setSession(next);
+      setProfile(access?.profile ?? null);
+      setRoles(access?.roles ?? []);
+      setLoading(pending);
+    },
+    });
+  }, []);
 
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
-      const authVersion = (authVersionRef.current += 1);
-      // defer profile fetch to avoid deadlocks inside callback
-      setSession(s);
-      if (s?.user) {
-        setTimeout(() => {
-          loadProfile(s.user.id).then(({ profile, roles }) => {
-            if (authVersionRef.current !== authVersion) return;
-            setProfile(profile);
-            setRoles(roles);
-            setLoading(false);
-          });
-        }, 0);
-      } else {
-        setProfile(null);
-        setRoles([]);
-        setLoading(false);
-      }
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
+      if (signingOut.current) return;
+      // Publica a perda de acesso antes de aguardar o perfil; adia o I/O do SDK.
+      void handoff(next);
     });
-    supabase.auth.getSession().then(({ data }) => hydrate(data.session));
-    return () => sub.subscription.unsubscribe();
-  }, []);
+    return () => {
+      sub.subscription.unsubscribe();
+    };
+  }, [handoff]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -159,11 +156,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       hasRole: (r) => roles.includes(r),
       signOut: async () => {
-        authVersionRef.current += 1;
-        setLoading(true);
-        setSession(null);
-        setProfile(null);
-        setRoles([]);
+        if (signingOut.current) return;
+        signingOut.current = true;
+        void handoff(null);
         let signOutError: unknown = null;
         try {
           const { error } = await supabase.auth.signOut();
@@ -171,17 +166,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } catch (error) {
           signOutError = error;
         } finally {
-          await clearAuthenticatedAppState();
-          setLoading(false);
+          try { await clearAuthenticatedAppState(); }
+          finally { signingOut.current = false; }
         }
         if (signOutError) throw new Error("Falha ao encerrar a sessão com segurança.");
       },
       refresh: async () => {
         const { data } = await supabase.auth.getSession();
-        await hydrate(data.session);
+        if (!signingOut.current && data.session?.user.id === session?.user.id) await handoff(data.session, true);
       },
     }),
-    [session, profile, roles, loading]
+    [session, profile, roles, loading, handoff]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

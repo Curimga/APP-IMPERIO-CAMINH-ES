@@ -68,6 +68,7 @@ export function useRealtimeSync(extraKeys: string[] = [], enabled = true) {
   const tables = realtimeTablesForRoles(roles, user?.email, user?.id);
   const tablesRef = useRef(tables);
   tablesRef.current = tables;
+  const identity = user?.id;
   const signature = `${tables.join("|")}|${extraKeys.join("|")}`;
 
   useEffect(() => {
@@ -146,8 +147,8 @@ export function useRealtimeSync(extraKeys: string[] = [], enabled = true) {
     const reconcile = () => {
       if (!disposed && navigator.onLine && document.visibilityState === "visible") invalidateAll();
     };
-    const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_OUT") teardownChannel();
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT" || session?.user.id !== identity) { teardownChannel(); return; }
       if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") setupChannel();
     });
 
@@ -178,5 +179,5 @@ export function useRealtimeSync(extraKeys: string[] = [], enabled = true) {
       document.removeEventListener("visibilitychange", reconcile);
       teardownChannel();
     };
-  }, [enabled, qc, signature]);
+  }, [enabled, identity, qc, signature]);
 }
